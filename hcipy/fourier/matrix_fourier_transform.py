@@ -225,16 +225,15 @@ class MatrixFourierTransform(FourierTransform):
             f = f.data if isinstance(f, NewStyleField) else f
 
         if self.ndim == 1:
-            inverse_matrix = xp.conj(self.M)
-
             if is_numpy_namespace(xp):
                 # The leading tensor dimensions act as the batch.
                 res = xp.empty(tensor_shape + (self.M.shape[1],), dtype=self.matrices_dtype)
 
                 for i in np.ndindex(tensor_shape):
-                    gemm(alpha, f[i][np.newaxis, :], inverse_matrix, c=res[i][np.newaxis, :], overwrite_c=True, xp=self._xp)
+                    gemm(alpha, self.M, f[i][:, np.newaxis], trans_a=2, c=res[i][:, np.newaxis], overwrite_c=True, xp=self._xp)
             else:
-                res = gemm(alpha, f, inverse_matrix, xp=self._xp)
+                res = gemm(alpha, self.M, f[..., :, xp.newaxis], trans_a=2, xp=self._xp)
+                res = xp.reshape(res, tensor_shape + (self.M.shape[1],))
         elif self.ndim == 2:
             # The leading tensor dimensions act as the batch. Reshape as a 2D array.
             f = xp.reshape(f, tensor_shape + self.shape_output)

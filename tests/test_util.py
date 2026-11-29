@@ -69,16 +69,19 @@ def test_new_style_field_pickle_io_preserves_backend(tmp_path):
     import array_api_strict as xp
 
     data = xp.asarray([1, 2, 3], dtype=xp.float32)
-    field = NewStyleField(data)
+    grid = make_uniform_grid(3, 1)
+    field = NewStyleField(data, grid)
     filename = str(tmp_path / 'field.pkl')
-    write_field(field, filename)
-    restored = read_field(filename)
+    with pytest.warns(DeprecationWarning):
+        write_field(field, filename, fmt='pickle')
+    with pytest.warns(DeprecationWarning):
+        restored = read_field(filename, fmt='pickle')
 
     assert isinstance(restored, NewStyleField)
     assert restored.data.__array_namespace__() is xp
     assert restored.data.dtype == data.dtype
     np.testing.assert_array_equal(to_numpy(restored.data), to_numpy(data))
-    assert restored.grid is None
+    assert restored.grid == grid
 
 def test_mode_basis_io():
     grid = make_pupil_grid(128)

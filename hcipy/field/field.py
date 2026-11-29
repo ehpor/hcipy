@@ -658,7 +658,7 @@ class NewStyleField(FieldBase):
 
         Field values are exported as a NumPy array with their original shape
         and dtype. For device-backed values, this explicitly transfers them
-        to host memory. Grid serialization is unchanged.
+        to host memory.
 
         Returns
         -------

@@ -281,15 +281,12 @@ def read_field(filename, fmt=None):
         with fits.open(filename, memmap=False) as f:
             af = _bintable_to_asdf(f['ASDF'])
             tree = af.tree['field']
-            if f[0].data is not None:
-                tree['values'] = f[0].data
-
-            if 'grid' in tree:
+            values = f[0].data
+            if values is not None:
                 grid = Grid.from_dict(tree['grid'])
-                new_shape = np.concatenate((tree['values'].shape[:-grid.ndim], [grid.size])).astype('int')
-                tree['values'] = tree['values'].reshape(new_shape)
+                tree['values'] = values.reshape(values.shape[:-grid.ndim] + (grid.size,))
 
-            return Field.from_dict(tree).reshape(new_shape)
+            return Field.from_dict(tree)
     elif fmt == 'pickle':
         _warn_pickle_read()
         with open(filename, 'rb') as f:
@@ -332,8 +329,9 @@ def write_field(field, filename, fmt=None, overwrite=True):
         hdulist = fits.HDUList()
 
         if field.grid.is_separated:
-            hdulist.append(fits.ImageHDU(np.ascontiguousarray(field.shaped)))
-            del tree['field']['values']
+            values = tree['field'].pop('values')
+            shaped = values.reshape(values.shape[:-1] + field.grid.shape)
+            hdulist.append(fits.ImageHDU(np.ascontiguousarray(shaped)))
 
         if field.grid.is_regular:
             w = wcs.WCS(naxis=field.grid.ndim)

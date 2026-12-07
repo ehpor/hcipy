@@ -54,6 +54,8 @@ class ModeBasis(object):
             self.grid = None
 
         self._gram_matrix = None
+        self._cholesky_factor = None
+        self._factor_damping_squared = None
 
     @classmethod
     def from_dict(cls, tree):
@@ -204,7 +206,7 @@ class ModeBasis(object):
     @transformation_matrix.setter
     def transformation_matrix(self, transformation_matrix):
         self._transformation_matrix = transformation_matrix
-        self._invalidate_gram_cache()
+        self._invalidate_coefficient_cache()
 
     def coefficients_for(self, b, dampening_factor=0, method='cholesky'):
         r'''Calculate the coefficients on this mode basis in a least squares fashion.
@@ -219,9 +221,10 @@ class ModeBasis(object):
 
         Two methods are available. The default `'cholesky'` method solves the normal
         equations :math:`(A^H A + \lambda^2 I)x = A^H b` directly using a Cholesky
-        decomposition. The Gram matrix :math:`A^H A` is cached after the first use and
-        reused for subsequent calls. This method is fast for well-conditioned mode bases,
-        but can be less accurate for ill-conditioned bases.
+        decomposition. The Gram matrix :math:`A^H A` and the Cholesky factor for the
+        current damping factor are cached after the first use and reused for subsequent
+        calls. This method is fast for well-conditioned mode bases, but can be less
+        accurate for ill-conditioned bases.
 
         The `'least_squares'` method uses `numpy.linalg.lstsq` for dense mode bases and
         `scipy.sparse.linalg.lsmr` for sparse mode bases.
@@ -262,21 +265,26 @@ class ModeBasis(object):
             return self._coefficients_for_least_squares(b, dampening_factor)
 
     def _coefficients_for_cholesky(self, b, dampening_factor):
-        if self._gram_matrix is None:
-            gram_matrix = self._transformation_matrix.conj().T @ self._transformation_matrix
+        damping_squared = float(dampening_factor)**2
 
-            if scipy.sparse.issparse(gram_matrix):
-                gram_matrix = gram_matrix.toarray()
+        if self._cholesky_factor is None or self._factor_damping_squared != damping_squared:
+            if self._gram_matrix is None:
+                gram_matrix = self._transformation_matrix.conj().T @ self._transformation_matrix
 
-            self._gram_matrix = np.asarray(gram_matrix)
+                if scipy.sparse.issparse(gram_matrix):
+                    gram_matrix = gram_matrix.toarray()
 
-        gram_matrix = self._gram_matrix
+                self._gram_matrix = np.asarray(gram_matrix)
 
-        if dampening_factor != 0:
-            gram_matrix = gram_matrix + dampening_factor**2 * np.eye(gram_matrix.shape[0], dtype=gram_matrix.dtype)
+            gram_matrix = self._gram_matrix
 
-        factor = scipy.linalg.cho_factor(gram_matrix)
-        return scipy.linalg.cho_solve(factor, self._transformation_matrix.conj().T @ b)
+            if damping_squared != 0:
+                gram_matrix = gram_matrix + damping_squared * np.eye(gram_matrix.shape[0], dtype=gram_matrix.dtype)
+
+            self._cholesky_factor = scipy.linalg.cho_factor(gram_matrix, overwrite_a=False)
+            self._factor_damping_squared = damping_squared
+
+        return scipy.linalg.cho_solve(self._cholesky_factor, self._transformation_matrix.conj().T @ b)
 
     def _coefficients_for_least_squares(self, b, dampening_factor):
         if self.is_sparse:
@@ -299,8 +307,10 @@ class ModeBasis(object):
         x, residuals, rank, s = np.linalg.lstsq(augmented_matrix, augmented_b, rcond=None)
         return x
 
-    def _invalidate_gram_cache(self):
+    def _invalidate_coefficient_cache(self):
         self._gram_matrix = None
+        self._cholesky_factor = None
+        self._factor_damping_squared = None
 
     def linear_combination(self, coefficients):
         '''Calculate a linear combination using this mode basis.
@@ -412,7 +422,7 @@ class ModeBasis(object):
         else:
             self._transformation_matrix = np.concatenate((self._transformation_matrix, [mode]), axis=-1)
 
-        self._invalidate_gram_cache()
+        self._invalidate_coefficient_cache()
 
     def extend(self, modes):
         '''Extend the mode basis with `modes`.
@@ -431,7 +441,7 @@ class ModeBasis(object):
             # TODO: worry about modes being in a list instead of transformation matrix or mode basis
             self._transformation_matrix = np.concatenate((self._transformation_matrix, modes), axis=-1)
 
-        self._invalidate_gram_cache()
+        self._invalidate_coefficient_cache()
 
     def __add__(self, mode_basis):
         '''Merge two mode bases into one.

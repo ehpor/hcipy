@@ -605,17 +605,22 @@ def test_mode_basis_coefficients_for_caches_gram_matrix():
     x1 = mode_basis.coefficients_for(b)
 
     assert mode_basis._gram_matrix is not None
+    assert mode_basis._cholesky_factor is not None
     gram_matrix = mode_basis._gram_matrix
+    cholesky_factor = mode_basis._cholesky_factor
 
     x2 = mode_basis.coefficients_for(b)
 
     assert mode_basis._gram_matrix is gram_matrix
+    assert mode_basis._cholesky_factor is cholesky_factor
     assert np.allclose(x1, x2)
 
     new_mode = rng.normal(size=30)
     mode_basis.extend(new_mode[:, np.newaxis])
 
     assert mode_basis._gram_matrix is None
+    assert mode_basis._cholesky_factor is None
+    assert mode_basis._factor_damping_squared is None
 
     x3 = mode_basis.coefficients_for(b)
     expected = np.linalg.lstsq(np.column_stack((A, new_mode)), b, rcond=None)[0]
@@ -625,6 +630,36 @@ def test_mode_basis_coefficients_for_caches_gram_matrix():
     mode_basis.transformation_matrix = A.copy()
 
     assert mode_basis._gram_matrix is None
+    assert mode_basis._cholesky_factor is None
+    assert mode_basis._factor_damping_squared is None
+
+def test_mode_basis_coefficients_for_caches_single_cholesky_factor():
+    rng = np.random.default_rng(5)
+    A = rng.normal(size=(30, 3))
+    b = rng.normal(size=30)
+
+    mode_basis = ModeBasis(A)
+    x0 = mode_basis.coefficients_for(b)
+    factor0 = mode_basis._cholesky_factor
+
+    assert mode_basis._factor_damping_squared == 0
+
+    x1 = mode_basis.coefficients_for(b, dampening_factor=0.3)
+    factor1 = mode_basis._cholesky_factor
+
+    assert factor1 is not factor0
+    assert mode_basis._factor_damping_squared == 0.3**2
+
+    x2 = mode_basis.coefficients_for(b, dampening_factor=-0.3)
+
+    assert mode_basis._cholesky_factor is factor1
+    assert np.allclose(x1, x2)
+
+    x3 = mode_basis.coefficients_for(b)
+
+    assert mode_basis._cholesky_factor is not factor0
+    assert mode_basis._factor_damping_squared == 0
+    assert np.allclose(x0, x3)
 
 def test_mode_basis_coefficients_for_cholesky_rank_deficient():
     A = np.ones((10, 2))

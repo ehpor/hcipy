@@ -1,4 +1,5 @@
 import numpy as np
+import scipy.linalg
 import scipy.sparse
 
 from ..field import Field, Grid
@@ -51,6 +52,8 @@ class ModeBasis(object):
             self.grid = transformation_matrix[0].grid
         else:
             self.grid = None
+
+        self._gram_matrix = None
 
     @classmethod
     def from_dict(cls, tree):
@@ -201,21 +204,27 @@ class ModeBasis(object):
     @transformation_matrix.setter
     def transformation_matrix(self, transformation_matrix):
         self._transformation_matrix = transformation_matrix
+        self._invalidate_gram_cache()
 
-    def coefficients_for(self, b, dampening_factor=0):
+    def coefficients_for(self, b, dampening_factor=0, method='cholesky'):
         r'''Calculate the coefficients on this mode basis in a least squares fashion.
 
-        The vector `b` is projection onto the mode basis in a least squares fashion. This
-        means that the const function
+        The vector `b` is projected onto the mode basis in a least squares fashion. This
+        means that the cost function
 
         .. math:: J(c) = |b - A x|^2_2 + |\lambda x|^2_2
 
         is minimized, where :math:`x` are the coefficients, and :math:`\lambda` is the
         dampening factor.
 
-        If this projection needs to be done repeatedly, you may be better off calculating
-        the inverse of the transformation matrix directly and left-multiplying that with
-        your vector, rather than using a least squares estimation every time.
+        Two methods are available. The default `'cholesky'` method solves the normal
+        equations :math:`(A^H A + \lambda^2 I)x = A^H b` directly using a Cholesky
+        decomposition. The Gram matrix :math:`A^H A` is cached after the first use and
+        reused for subsequent calls. This method is fast for well-conditioned mode bases,
+        but can be less accurate for ill-conditioned bases.
+
+        The `'least_squares'` method uses `numpy.linalg.lstsq` for dense mode bases and
+        `scipy.sparse.linalg.lsmr` for sparse mode bases.
 
         Parameters
         ----------
@@ -223,18 +232,75 @@ class ModeBasis(object):
             The vector for which to calculate the coefficients.
         dampening_factor : scalar
             The Tikhonov dampening factor used for the least squares procedure.
+        method : {'cholesky', 'least_squares'}
+            The method used to calculate the coefficients.
 
         Returns
         -------
         array_like
             The coefficients that correspond to the vector `b`.
+
+        Raises
+        ------
+        ValueError
+            If `method` is not one of the supported methods.
         '''
-        if self.is_sparse or dampening_factor != 0:
+        if method not in ('cholesky', 'least_squares'):
+            raise ValueError(f"Unknown method '{method}'. Supported methods are 'cholesky' and 'least_squares'.")
+
+        b = np.asarray(b)
+
+        if self.num_modes == 0:
+            return np.zeros((0,) + b.shape[1:], dtype=np.result_type(self._transformation_matrix.dtype, b.dtype))
+
+        if dampening_factor is None:
+            dampening_factor = 0
+
+        if method == 'cholesky':
+            return self._coefficients_for_cholesky(b, dampening_factor)
+        else:
+            return self._coefficients_for_least_squares(b, dampening_factor)
+
+    def _coefficients_for_cholesky(self, b, dampening_factor):
+        if self._gram_matrix is None:
+            gram_matrix = self._transformation_matrix.conj().T @ self._transformation_matrix
+
+            if scipy.sparse.issparse(gram_matrix):
+                gram_matrix = gram_matrix.toarray()
+
+            self._gram_matrix = np.asarray(gram_matrix)
+
+        gram_matrix = self._gram_matrix
+
+        if dampening_factor != 0:
+            gram_matrix = gram_matrix + dampening_factor**2 * np.eye(gram_matrix.shape[0], dtype=gram_matrix.dtype)
+
+        factor = scipy.linalg.cho_factor(gram_matrix)
+        return scipy.linalg.cho_solve(factor, self._transformation_matrix.conj().T @ b)
+
+    def _coefficients_for_least_squares(self, b, dampening_factor):
+        if self.is_sparse:
             x, istop, itn, normr, normar, norma, conda, normx = scipy.sparse.linalg.lsmr(self._transformation_matrix, b, damp=dampening_factor)
             return x
-        else:
-            x, residuals, rank, s = np.linalg.lstsq(self._transformation_matrix, b)
+
+        if dampening_factor == 0:
+            x, residuals, rank, s = np.linalg.lstsq(self._transformation_matrix, b, rcond=None)
             return x
+
+        num_modes = self.num_modes
+        augmented_matrix = np.vstack((
+            self._transformation_matrix,
+            dampening_factor * np.eye(num_modes, dtype=self._transformation_matrix.dtype)
+        ))
+        augmented_b = np.concatenate((
+            b,
+            np.zeros((num_modes,) + b.shape[1:], dtype=self._transformation_matrix.dtype)
+        ), axis=0)
+        x, residuals, rank, s = np.linalg.lstsq(augmented_matrix, augmented_b, rcond=None)
+        return x
+
+    def _invalidate_gram_cache(self):
+        self._gram_matrix = None
 
     def linear_combination(self, coefficients):
         '''Calculate a linear combination using this mode basis.
@@ -346,6 +412,8 @@ class ModeBasis(object):
         else:
             self._transformation_matrix = np.concatenate((self._transformation_matrix, [mode]), axis=-1)
 
+        self._invalidate_gram_cache()
+
     def extend(self, modes):
         '''Extend the mode basis with `modes`.
 
@@ -362,6 +430,8 @@ class ModeBasis(object):
         else:
             # TODO: worry about modes being in a list instead of transformation matrix or mode basis
             self._transformation_matrix = np.concatenate((self._transformation_matrix, modes), axis=-1)
+
+        self._invalidate_gram_cache()
 
     def __add__(self, mode_basis):
         '''Merge two mode bases into one.

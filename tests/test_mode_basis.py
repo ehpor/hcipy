@@ -522,3 +522,132 @@ def test_fourier_modes():
         for j, m2 in enumerate(complex_fourier_modes):
             product = np.sum((m1.conj() * m2) * grid.weights).real
             assert np.abs(product - np.eye(num_modes)[i, j]) < 1e-12
+
+def test_mode_basis_coefficients_for_cholesky():
+    rng = np.random.default_rng(0)
+    A = rng.normal(size=(50, 6))
+    b = rng.normal(size=50)
+
+    mode_basis = ModeBasis(A)
+    x = mode_basis.coefficients_for(b)
+
+    assert np.allclose(x, np.linalg.lstsq(A, b, rcond=None)[0])
+
+    dampening_factor = 0.3
+    x = mode_basis.coefficients_for(b, dampening_factor=dampening_factor)
+    expected = np.linalg.solve(A.T @ A + dampening_factor**2 * np.eye(A.shape[1]), A.T @ b)
+
+    assert np.allclose(x, expected)
+
+def test_mode_basis_coefficients_for_cholesky_complex():
+    rng = np.random.default_rng(1)
+    A = rng.normal(size=(50, 6)) + 1j * rng.normal(size=(50, 6))
+    b = rng.normal(size=50) + 1j * rng.normal(size=50)
+
+    mode_basis = ModeBasis(A)
+    x = mode_basis.coefficients_for(b)
+
+    assert np.allclose(x, np.linalg.lstsq(A, b, rcond=None)[0])
+
+    dampening_factor = 0.3
+    x = mode_basis.coefficients_for(b, dampening_factor=dampening_factor)
+    expected = np.linalg.solve(A.conj().T @ A + dampening_factor**2 * np.eye(A.shape[1]), A.conj().T @ b)
+
+    assert np.allclose(x, expected)
+
+def test_mode_basis_coefficients_for_least_squares_dense():
+    rng = np.random.default_rng(2)
+    A = rng.normal(size=(50, 6))
+    b = rng.normal(size=50)
+
+    mode_basis = ModeBasis(A)
+    x = mode_basis.coefficients_for(b, method='least_squares')
+
+    assert np.allclose(x, np.linalg.lstsq(A, b, rcond=None)[0])
+
+    dampening_factor = 0.3
+    x = mode_basis.coefficients_for(b, dampening_factor=dampening_factor, method='least_squares')
+    expected = np.linalg.solve(A.T @ A + dampening_factor**2 * np.eye(A.shape[1]), A.T @ b)
+
+    assert np.allclose(x, expected)
+
+def test_mode_basis_coefficients_for_sparse():
+    rng = np.random.default_rng(3)
+    A = np.zeros((60, 6))
+    for i in range(6):
+        A[i * 10:(i + 1) * 10, i] = rng.normal(size=10)
+    b = rng.normal(size=60)
+
+    mode_basis = ModeBasis(scipy.sparse.csc_matrix(A))
+
+    x_cholesky = mode_basis.coefficients_for(b)
+    x_least_squares = mode_basis.coefficients_for(b, method='least_squares')
+
+    expected = np.linalg.lstsq(A, b, rcond=None)[0]
+
+    assert np.allclose(x_cholesky, expected)
+    assert np.allclose(x_least_squares, expected, atol=1e-5)
+
+    dampening_factor = 0.3
+    x_cholesky = mode_basis.coefficients_for(b, dampening_factor=dampening_factor)
+    x_least_squares = mode_basis.coefficients_for(b, dampening_factor=dampening_factor, method='least_squares')
+    expected = np.linalg.solve(A.T @ A + dampening_factor**2 * np.eye(A.shape[1]), A.T @ b)
+
+    assert np.allclose(x_cholesky, expected)
+    assert np.allclose(x_least_squares, expected, atol=1e-5)
+
+def test_mode_basis_coefficients_for_caches_gram_matrix():
+    rng = np.random.default_rng(4)
+    A = rng.normal(size=(30, 3))
+    b = rng.normal(size=30)
+
+    mode_basis = ModeBasis(A.copy())
+    x1 = mode_basis.coefficients_for(b)
+
+    assert mode_basis._gram_matrix is not None
+    gram_matrix = mode_basis._gram_matrix
+
+    x2 = mode_basis.coefficients_for(b)
+
+    assert mode_basis._gram_matrix is gram_matrix
+    assert np.allclose(x1, x2)
+
+    new_mode = rng.normal(size=30)
+    mode_basis.extend(new_mode[:, np.newaxis])
+
+    assert mode_basis._gram_matrix is None
+
+    x3 = mode_basis.coefficients_for(b)
+    expected = np.linalg.lstsq(np.column_stack((A, new_mode)), b, rcond=None)[0]
+
+    assert np.allclose(x3, expected)
+
+    mode_basis.transformation_matrix = A.copy()
+
+    assert mode_basis._gram_matrix is None
+
+def test_mode_basis_coefficients_for_cholesky_rank_deficient():
+    A = np.ones((10, 2))
+    b = np.ones(10)
+    mode_basis = ModeBasis(A)
+
+    with pytest.raises(np.linalg.LinAlgError):
+        mode_basis.coefficients_for(b)
+
+    dampening_factor = 1.0
+    x = mode_basis.coefficients_for(b, dampening_factor=dampening_factor)
+    expected = np.linalg.solve(A.T @ A + dampening_factor**2 * np.eye(A.shape[1]), A.T @ b)
+
+    assert np.allclose(x, expected)
+
+def test_mode_basis_coefficients_for_empty():
+    mode_basis = ModeBasis(np.zeros((10, 0)))
+    x = mode_basis.coefficients_for(np.ones(10))
+
+    assert x.shape == (0,)
+
+def test_mode_basis_coefficients_for_invalid_method():
+    mode_basis = ModeBasis(np.eye(3))
+
+    with pytest.raises(ValueError):
+        mode_basis.coefficients_for(np.ones(3), method='lstsq')

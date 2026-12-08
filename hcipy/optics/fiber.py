@@ -301,8 +301,10 @@ class SingleModeFiberArray(OpticalElement):
         '''
         electric_field = wavefront.electric_field
         weighted_field = (electric_field * self.input_grid.weights).reshape((-1, self.input_grid.size))
+
+        # Compute M^H (w * E) as conj(M^T conj(w * E)) to avoid a conjugated copy of M.
         res = self.projection_matrix.T.dot(weighted_field.conj().T).T.conj()
-        res = res.reshape(electric_field.shape[:-1] + (self.fiber_grid.size,))
+        res = res.reshape(electric_field.tensor_shape + (self.fiber_grid.size,))
         return Wavefront(Field(res, self.fiber_grid), wavefront.wavelength, wavefront.input_stokes_vector)
 
     def backward(self, wavefront):
@@ -321,5 +323,5 @@ class SingleModeFiberArray(OpticalElement):
         electric_field = wavefront.electric_field
         coefficients = electric_field.reshape((-1, self.fiber_grid.size))
         res = self.projection_matrix.dot(coefficients.T).T
-        res = res.reshape(electric_field.shape[:-1] + (self.input_grid.size,))
+        res = res.reshape(electric_field.tensor_shape + (self.input_grid.size,))
         return Wavefront(Field(res, self.input_grid), wavefront.wavelength, wavefront.input_stokes_vector)

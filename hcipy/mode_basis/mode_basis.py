@@ -221,13 +221,12 @@ class ModeBasis(object):
 
         Two methods are available. The default `'cholesky'` method solves the normal
         equations :math:`(A^H A + \lambda^2 I)x = A^H b` directly using a Cholesky
-        decomposition. The Gram matrix :math:`A^H A` and the Cholesky factor for the
-        current damping factor are cached after the first use and reused for subsequent
-        calls. This method is fast for well-conditioned mode bases, but can be less
-        accurate for ill-conditioned bases.
+        decomposition. This method is fast for well-conditioned mode bases, but can be
+        less accurate for ill-conditioned bases.
 
-        The `'least_squares'` method uses `numpy.linalg.lstsq` for dense mode bases and
-        `scipy.sparse.linalg.lsmr` for sparse mode bases.
+        The `'least_squares'` method uses `numpy.linalg.lstsq` for dense mode bases
+        without dampening and `scipy.sparse.linalg.lsmr` for sparse mode bases or when
+        dampening is requested.
 
         Parameters
         ----------
@@ -252,12 +251,10 @@ class ModeBasis(object):
             raise ValueError(f"Unknown method '{method}'. Supported methods are 'cholesky' and 'least_squares'.")
 
         b = np.asarray(b)
+        dampening_factor = float(dampening_factor)
 
         if self.num_modes == 0:
             return np.zeros((0,) + b.shape[1:], dtype=np.result_type(self._transformation_matrix.dtype, b.dtype))
-
-        if dampening_factor is None:
-            dampening_factor = 0
 
         if method == 'cholesky':
             return self._coefficients_for_cholesky(b, dampening_factor)
@@ -287,24 +284,11 @@ class ModeBasis(object):
         return scipy.linalg.cho_solve(self._cholesky_factor, self._transformation_matrix.conj().T @ b)
 
     def _coefficients_for_least_squares(self, b, dampening_factor):
-        if self.is_sparse:
+        if self.is_sparse or dampening_factor != 0:
             x, istop, itn, normr, normar, norma, conda, normx = scipy.sparse.linalg.lsmr(self._transformation_matrix, b, damp=dampening_factor)
             return x
 
-        if dampening_factor == 0:
-            x, residuals, rank, s = np.linalg.lstsq(self._transformation_matrix, b, rcond=None)
-            return x
-
-        num_modes = self.num_modes
-        augmented_matrix = np.vstack((
-            self._transformation_matrix,
-            dampening_factor * np.eye(num_modes, dtype=self._transformation_matrix.dtype)
-        ))
-        augmented_b = np.concatenate((
-            b,
-            np.zeros((num_modes,) + b.shape[1:], dtype=self._transformation_matrix.dtype)
-        ), axis=0)
-        x, residuals, rank, s = np.linalg.lstsq(augmented_matrix, augmented_b, rcond=None)
+        x, residuals, rank, s = np.linalg.lstsq(self._transformation_matrix, b, rcond=None)
         return x
 
     def _invalidate_coefficient_cache(self):

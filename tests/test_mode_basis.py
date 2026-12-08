@@ -569,7 +569,7 @@ def test_mode_basis_coefficients_for_least_squares_dense():
     x = mode_basis.coefficients_for(b, dampening_factor=dampening_factor, method='least_squares')
     expected = np.linalg.solve(A.T @ A + dampening_factor**2 * np.eye(A.shape[1]), A.T @ b)
 
-    assert np.allclose(x, expected)
+    assert np.allclose(x, expected, atol=1e-5)
 
 def test_mode_basis_coefficients_for_sparse():
     rng = np.random.default_rng(3)

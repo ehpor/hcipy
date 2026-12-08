@@ -41,12 +41,17 @@ class PhotonicLantern(OpticalElement):
         Returns
         -------
         Wavefront
-            The complex amplitudes of each output port.
+            The complex amplitudes per polarization component for each output port.
         '''
-        output = self.projection_matrix.T.dot(wavefront.electric_field.conj() * self.input_grid.weights)
+        electric_field = wavefront.electric_field
+        weighted_field = (electric_field * self.input_grid.weights).reshape((-1, self.input_grid.size))
+
+        # Compute M^H (w * E) as conj(M^T conj(w * E)) to avoid a conjugated copy of M.
+        output = self.projection_matrix.T.dot(weighted_field.conj().T).T.conj()
+        output = output.reshape(electric_field.tensor_shape + (self.num_modes,))
         output = Field(output, self.output_grid)
 
-        return Wavefront(output, wavefront.wavelength)
+        return Wavefront(output, wavefront.wavelength, wavefront.input_stokes_vector)
 
     def backward(self, wavefront):
         '''Backwards propagate the light through the photonic lantern.
@@ -54,13 +59,16 @@ class PhotonicLantern(OpticalElement):
         Parameters
         ----------
         wavefront : Wavefront
-            The complex amplitudes for each of the input ports.
+            The complex amplitudes per polarization component for each of the input ports.
 
         Returns
         -------
         Wavefront
             The outgoing wavefront.
         '''
-        res = self.projection_matrix.dot(wavefront.electric_field)
+        electric_field = wavefront.electric_field
+        coefficients = electric_field.reshape((-1, self.num_modes))
+        res = self.projection_matrix.dot(coefficients.T).T
+        res = res.reshape(electric_field.tensor_shape + (self.input_grid.size,))
 
-        return Wavefront(Field(res, self.input_grid), wavefront.wavelength)
+        return Wavefront(Field(res, self.input_grid), wavefront.wavelength, wavefront.input_stokes_vector)

@@ -1,0 +1,15 @@
+%YAML 1.1
+---
+$schema: http://stsci.edu/schemas/yaml-schema/draft-01
+id: asdf://hcipy.org/schemas/separated-coords-1.0.0
+title: HCIPy SeparatedCoords
+description: Coordinates that are separable along each dimension.
+type: object
+properties:
+  separated_coords:
+    description: One array of coordinate values per dimension.
+    type: array
+    items:
+      tag: tag:stsci.edu:asdf/core/ndarray-1.*
+required: [separated_coords]
+...

@@ -1,16 +1,20 @@
 import datetime
 import io
+import os
 import pickle
 import warnings
 import packaging
 
 import numpy as np
 import asdf
+from array_api_compat import is_numpy_namespace
 from astropy import wcs
 from astropy.io import fits
 
-from ..field import Grid, Field
+from .._math.backends import infer_xp
+from ..field import Grid, Field, NewStyleField, is_field
 from ..mode_basis import ModeBasis
+from hcipy_asdf import ensure_registered, read_context
 
 try:
     from .._version import version as _version
@@ -37,6 +41,78 @@ def _warn_pickle_write():
         DeprecationWarning,
         stacklevel=3,
     )
+
+
+def _convert_tree_to_xp(tree, xp):
+    if isinstance(tree, dict):
+        converted = {key: _convert_tree_to_xp(value, xp) for key, value in tree.items()}
+
+        if 'xp_name' in converted:
+            converted['xp_name'] = xp.__name__
+
+        return converted
+
+    if isinstance(tree, list):
+        return [_convert_tree_to_xp(value, xp) for value in tree]
+
+    if isinstance(tree, tuple):
+        return tuple(_convert_tree_to_xp(value, xp) for value in tree)
+
+    if isinstance(tree, np.ndarray):
+        array = tree
+
+        if array.dtype.byteorder not in ('=', '|'):
+            array = array.astype(array.dtype.newbyteorder('='))
+
+        return xp.asarray(array)
+
+    if hasattr(tree, '__array_namespace__'):
+        return xp.asarray(tree)
+
+    if hasattr(tree, '__array__'):
+        array = np.asarray(tree)
+
+        if array.dtype.byteorder not in ('=', '|'):
+            array = array.astype(array.dtype.newbyteorder('='))
+
+        return xp.asarray(array)
+
+    return tree
+
+
+def _grid_from_tree(tree, xp):
+    # Tagged ASDF objects are already converted; only legacy trees are dicts.
+    if isinstance(tree, Grid):
+        return tree
+
+    return Grid.from_dict(_convert_tree_to_xp(tree, xp))
+
+
+def _field_from_tree(tree, xp):
+    # Tagged ASDF objects are already converted; only legacy trees are dicts.
+    if is_field(tree):
+        if is_numpy_namespace(xp) and type(tree) is not Field:
+            values = tree.data if isinstance(tree, NewStyleField) else np.asarray(tree)
+            return Field(np.asarray(values), tree.grid)
+
+        return tree
+
+    tree = _convert_tree_to_xp(tree, xp)
+
+    if is_numpy_namespace(xp):
+        return Field.from_dict(tree)
+
+    grid = Grid.from_dict(tree['grid']) if tree.get('grid') is not None else None
+
+    return NewStyleField(tree['values'], grid)
+
+
+def _mode_basis_from_tree(tree, xp):
+    # Tagged ASDF objects are already converted; only legacy trees are dicts.
+    if isinstance(tree, ModeBasis):
+        return tree
+
+    return ModeBasis.from_dict(_convert_tree_to_xp(tree, xp))
 
 
 def _asdf_to_bintable(af, *args, **kwargs):
@@ -121,6 +197,8 @@ def _guess_file_format(filename):
         If the filename has a pickle extension. Pickle is not auto-detected for
         security reasons; the format has to be given explicitly instead.
     '''
+    filename = os.fspath(filename)
+
     if filename.endswith('asdf'):
         return 'asdf'
     elif filename.endswith('fits') or filename.endswith('fits.gz'):
@@ -160,7 +238,7 @@ def _make_metadata(file_type):
 
     return tree
 
-def read_grid(filename, fmt=None):
+def read_grid(filename, fmt=None, xp=None):
     '''Read a grid from a file.
 
     Parameters
@@ -169,6 +247,10 @@ def read_grid(filename, fmt=None):
         The path of the file you want to read the grid from.
     fmt : string
         The file format. If it is not given, the file format will be guessed from the file extension.
+    xp : module or None
+        The array namespace to use for the returned grid. If None, NumPy is
+        used, unless ``use_array_api`` is enabled; in that case an array
+        namespace must be specified.
 
     Returns
     -------
@@ -188,20 +270,28 @@ def read_grid(filename, fmt=None):
         if fmt is None:
             raise ValueError('Format not given and could not be guessed based on the file extension.')
 
-    if fmt == 'fits':
-        with fits.open(filename, memmap=False) as f:
-            af = _bintable_to_asdf(f['ASDF'])
-            return Grid.from_dict(af.tree['grid'])
-    elif fmt == 'asdf':
-        params = {'memmap': False} if use_asdf_memmap else {'copy_arrays': True}
-        with asdf.open(filename, **params) as f:
-            return Grid.from_dict(f.tree['grid'])
-    elif fmt == 'pickle':
+    if fmt == 'pickle':
         _warn_pickle_read()
         with open(filename, 'rb') as f:
             return pickle.load(f)
-    else:
+
+    if fmt not in ('asdf', 'fits'):
         raise NotImplementedError('The "%s" file format has not been implemented.' % fmt)
+
+    if xp is None:
+        xp = infer_xp()
+
+    if fmt == 'fits':
+        with fits.open(filename, memmap=False) as f:
+            af = _bintable_to_asdf(f['ASDF'])
+            return _grid_from_tree(af.tree['grid'], xp)
+    else:
+        ensure_registered()
+
+        params = {'memmap': False} if use_asdf_memmap else {'copy_arrays': True}
+        with read_context(xp):
+            with asdf.open(filename, **params) as f:
+                return _grid_from_tree(f.tree['grid'], xp)
 
 def write_grid(grid, filename, fmt=None, overwrite=True):
     '''Write a grid to a file.
@@ -229,9 +319,11 @@ def write_grid(grid, filename, fmt=None, overwrite=True):
             raise ValueError('Format not given and could not be guessed based on the file extension.')
 
     tree = _make_metadata('grid')
-    tree['grid'] = grid.to_dict()
+    tree['grid'] = grid if fmt == 'asdf' else grid.to_dict()
 
     if fmt == 'asdf':
+        ensure_registered()
+
         target = asdf.AsdfFile(tree)
         target.write_to(filename, all_array_compression='zlib')
     elif fmt == 'fits':
@@ -245,7 +337,7 @@ def write_grid(grid, filename, fmt=None, overwrite=True):
     else:
         raise NotImplementedError('The "%s" file format has not been implemented.' % fmt)
 
-def read_field(filename, fmt=None):
+def read_field(filename, fmt=None, xp=None):
     '''Read a field from a file.
 
     Parameters
@@ -254,6 +346,11 @@ def read_field(filename, fmt=None):
         The path of the file you want to read the field from.
     fmt : string
         The file format. If it is not given, the file format will be guessed from the file extension.
+    xp : module or None
+        The array namespace to use for the returned field. If None, NumPy is
+        used, unless ``use_array_api`` is enabled; in that case an array
+        namespace must be specified. Reading legacy dict-based files with a
+        non-NumPy backend requires new-style fields to be enabled.
 
     Returns
     -------
@@ -273,11 +370,25 @@ def read_field(filename, fmt=None):
         if fmt is None:
             raise ValueError('Format not given and could not be guessed based on the file extension.')
 
+    if fmt == 'pickle':
+        _warn_pickle_read()
+        with open(filename, 'rb') as f:
+            return pickle.load(f)
+
+    if fmt not in ('asdf', 'fits'):
+        raise NotImplementedError('The "%s" file format has not been implemented.' % fmt)
+
+    if xp is None:
+        xp = infer_xp()
+
     if fmt == 'asdf':
+        ensure_registered()
+
         params = {'memmap': False} if use_asdf_memmap else {'copy_arrays': True}
-        with asdf.open(filename, **params) as f:
-            return Field.from_dict(f.tree['field'])
-    elif fmt == 'fits':
+        with read_context(xp):
+            with asdf.open(filename, **params) as f:
+                return _field_from_tree(f.tree['field'], xp)
+    else:
         with fits.open(filename, memmap=False) as f:
             af = _bintable_to_asdf(f['ASDF'])
             tree = af.tree['field']
@@ -286,13 +397,7 @@ def read_field(filename, fmt=None):
                 grid = Grid.from_dict(tree['grid'])
                 tree['values'] = values.reshape(values.shape[:-grid.ndim] + (grid.size,))
 
-            return Field.from_dict(tree)
-    elif fmt == 'pickle':
-        _warn_pickle_read()
-        with open(filename, 'rb') as f:
-            return pickle.load(f)
-    else:
-        raise NotImplementedError('The "%s" file format has not been implemented.' % fmt)
+            return _field_from_tree(tree, xp)
 
 def write_field(field, filename, fmt=None, overwrite=True):
     '''Write a field to a file.
@@ -320,9 +425,11 @@ def write_field(field, filename, fmt=None, overwrite=True):
             raise ValueError('Format not given and could not be guessed based on the file extension.')
 
     tree = _make_metadata('field')
-    tree['field'] = field.to_dict()
+    tree['field'] = field if fmt == 'asdf' else field.to_dict()
 
     if fmt == 'asdf':
+        ensure_registered()
+
         target = asdf.AsdfFile(tree)
         target.write_to(filename, all_array_compression='zlib')
     elif fmt == 'fits':
@@ -351,7 +458,7 @@ def write_field(field, filename, fmt=None, overwrite=True):
     else:
         raise NotImplementedError('The "%s" file format has not been implemented.' % fmt)
 
-def read_mode_basis(filename, fmt=None):
+def read_mode_basis(filename, fmt=None, xp=None):
     '''Read a mode basis from a file.
 
     Parameters
@@ -360,6 +467,11 @@ def read_mode_basis(filename, fmt=None):
         The path of the file you want to read the mode basis from.
     fmt : string
         The file format. If it is not given, the file format will be guessed from the file extension.
+    xp : module or None
+        The array namespace to use for the grid of the mode basis. If None,
+        NumPy is used, unless ``use_array_api`` is enabled; in that case an
+        array namespace must be specified. The transformation matrix itself
+        remains NumPy/SciPy-based.
 
     Returns
     -------
@@ -379,11 +491,25 @@ def read_mode_basis(filename, fmt=None):
         if fmt is None:
             raise ValueError('Format not given and could not be guessed based on the file extension.')
 
+    if fmt == 'pickle':
+        _warn_pickle_read()
+        with open(filename, 'rb') as f:
+            return pickle.load(f)
+
+    if fmt not in ('asdf', 'fits'):
+        raise NotImplementedError('The "%s" file format has not been implemented.' % fmt)
+
+    if xp is None:
+        xp = infer_xp()
+
     if fmt == 'asdf':
+        ensure_registered()
+
         params = {'memmap': False} if use_asdf_memmap else {'copy_arrays': True}
-        with asdf.open(filename, **params) as f:
-            return ModeBasis.from_dict(f.tree['mode_basis'])
-    elif fmt == 'fits':
+        with read_context(xp):
+            with asdf.open(filename, **params) as f:
+                return _mode_basis_from_tree(f.tree['mode_basis'], xp)
+    else:
         with fits.open(filename, memmap=False) as f:
             af = _bintable_to_asdf(f['ASDF'])
             tree = af.tree['mode_basis']
@@ -395,13 +521,7 @@ def read_mode_basis(filename, fmt=None):
                 old_shape = np.concatenate((modes.shape[:-grid.ndim], [grid.size]))
                 tree['transformation_matrix'] = modes.reshape(old_shape).T
 
-            return ModeBasis.from_dict(tree)
-    elif fmt == 'pickle':
-        _warn_pickle_read()
-        with open(filename, 'rb') as f:
-            return pickle.load(f)
-    else:
-        raise NotImplementedError('The "%s" file format has not been implemented.' % fmt)
+            return _mode_basis_from_tree(tree, xp)
 
 def write_mode_basis(mode_basis, filename, fmt=None, overwrite=True):
     '''Write a mode basis to a file.
@@ -429,9 +549,11 @@ def write_mode_basis(mode_basis, filename, fmt=None, overwrite=True):
             raise ValueError('Format not given and could not be guessed based on the file extension.')
 
     tree = _make_metadata('mode_basis')
-    tree['mode_basis'] = mode_basis.to_dict()
+    tree['mode_basis'] = mode_basis if fmt == 'asdf' else mode_basis.to_dict()
 
     if fmt == 'asdf':
+        ensure_registered()
+
         target = asdf.AsdfFile(tree)
         target.write_to(filename, all_array_compression='zlib')
     elif fmt == 'fits':

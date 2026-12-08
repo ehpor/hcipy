@@ -226,9 +226,7 @@ class SingleModeFiberInjection(OpticalElement):
         Returns
         -------
         Wavefront
-            The complex amplitude of the single-mode fiber. Each amplitude is the
-            weighted inner product of the mode with the incoming electric field.
-            Polarization components are projected independently.
+            The complex amplitude of the single-mode fiber per polarization component.
         '''
         output = np.sum(wavefront.electric_field * self.mode.conj() * self.input_grid.weights,
                         axis=-1, keepdims=True)
@@ -243,7 +241,7 @@ class SingleModeFiberInjection(OpticalElement):
         Parameters
         ----------
         wavefront : Wavefront
-            The complex amplitude for the single-mode fiber.
+            The complex amplitude for the single-mode fiber per polarization component.
 
         Returns
         -------
@@ -295,9 +293,7 @@ class SingleModeFiberArray(OpticalElement):
         Returns
         -------
         Wavefront
-            The complex amplitudes of each fiber. Each amplitude is the
-            weighted inner product of the mode with the incoming electric field.
-            Polarization components are projected independently.
+            The complex amplitudes per polarization component for each fiber.
         '''
         electric_field = wavefront.electric_field
         weighted_field = (electric_field * self.input_grid.weights).reshape((-1, self.input_grid.size))
@@ -313,7 +309,7 @@ class SingleModeFiberArray(OpticalElement):
         Parameters
         ----------
         wavefront : Wavefront
-            The complex amplitudes for each of the single-mode fibers.
+            The complex amplitudes per polarization component for each of the single-mode fibers.
 
         Returns
         -------

@@ -41,9 +41,7 @@ class PhotonicLantern(OpticalElement):
         Returns
         -------
         Wavefront
-            The complex amplitudes of each output port. Each amplitude is the
-            weighted inner product of the mode with the incoming electric field.
-            Polarization components are projected independently.
+            The complex amplitudes per polarization component for each output port.
         '''
         electric_field = wavefront.electric_field
         weighted_field = (electric_field * self.input_grid.weights).reshape((-1, self.input_grid.size))
@@ -61,7 +59,7 @@ class PhotonicLantern(OpticalElement):
         Parameters
         ----------
         wavefront : Wavefront
-            The complex amplitudes for each of the input ports.
+            The complex amplitudes per polarization component for each of the input ports.
 
         Returns
         -------

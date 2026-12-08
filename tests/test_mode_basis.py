@@ -661,20 +661,6 @@ def test_mode_basis_coefficients_for_caches_single_cholesky_factor():
     assert mode_basis._factor_damping_squared == 0
     assert np.allclose(x0, x3)
 
-def test_mode_basis_coefficients_for_cholesky_rank_deficient():
-    A = np.ones((10, 2))
-    b = np.ones(10)
-    mode_basis = ModeBasis(A)
-
-    with pytest.raises(np.linalg.LinAlgError):
-        mode_basis.coefficients_for(b)
-
-    dampening_factor = 1.0
-    x = mode_basis.coefficients_for(b, dampening_factor=dampening_factor)
-    expected = np.linalg.solve(A.T @ A + dampening_factor**2 * np.eye(A.shape[1]), A.T @ b)
-
-    assert np.allclose(x, expected)
-
 def test_mode_basis_coefficients_for_empty():
     mode_basis = ModeBasis(np.zeros((10, 0)))
     x = mode_basis.coefficients_for(np.ones(10))

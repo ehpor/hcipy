@@ -1,0 +1,21 @@
+%YAML 1.1
+---
+$schema: http://stsci.edu/schemas/yaml-schema/draft-01
+id: asdf://hcipy.org/schemas/regular-coords-1.0.0
+title: HCIPy RegularCoords
+description: Coordinates with regular spacing in all dimensions.
+type: object
+properties:
+  delta:
+    description: The spacing between points along each dimension.
+    tag: tag:stsci.edu:asdf/core/ndarray-1.*
+  dims:
+    description: The number of points along each dimension.
+    type: array
+    items:
+      type: integer
+  zero:
+    description: The coordinate of the first point along each dimension.
+    tag: tag:stsci.edu:asdf/core/ndarray-1.*
+required: [delta, dims, zero]
+...

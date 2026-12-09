@@ -2,11 +2,18 @@ from hcipy import *
 from hcipy.field.coordinates import Coords
 import pytest
 from hcipy._math.backends import all_close
+import array_api_compat
 import math
 if Configuration().use_array_api:
     import array_api_strict as xp
 else:
     import numpy as xp
+
+def assert_weights_are_arrays(grid):
+    weights = grid.weights
+    assert array_api_compat.is_array_api_obj(weights)
+    assert isinstance(weights, type(grid.xp.asarray(0)))
+    assert weights.ndim == 0 or weights.shape == (grid.size,)
 
 def test_unstructured_coords():
     coords = UnstructuredCoords([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], xp=xp)
@@ -343,6 +350,8 @@ def test_grid_weights():
     # Regular grid
     grid = CartesianGrid(RegularCoords((0.1, 0.2), (10, 20), (0, 0), xp=xp))
     assert all_close(grid.weights, 0.1 * 0.2)
+    assert_weights_are_arrays(grid)
+    assert grid.weights.ndim == 0
 
     # Separated grid
     x = xp.asarray([-1.0, 0.0, 1.0, 3.0])
@@ -354,11 +363,21 @@ def test_grid_weights():
 
     expected_weights = xp.reshape(w_y[:, None] * w_x[None, :], (-1,))
     assert all_close(grid.weights, expected_weights)
+    assert_weights_are_arrays(grid)
+    assert grid.weights.shape == (grid.size,)
 
     # Unstructured grid
     with pytest.warns(UserWarning):
         grid = CartesianGrid(UnstructuredCoords([[0, 1], [0, 1]], xp=xp))
         assert all_close(grid.weights, xp.asarray(1.0))
+        assert_weights_are_arrays(grid)
+        assert grid.weights.ndim == 0
+
+    # Assigned scalar weights are converted to a zero-dimensional array.
+    grid = CartesianGrid(RegularCoords((0.1, 0.2), (10, 20), (0, 0), xp=xp))
+    grid.weights = 1.0
+    assert_weights_are_arrays(grid)
+    assert grid.weights.ndim == 0
 
 def test_grid_serialization():
     grid = CartesianGrid(RegularCoords((1, 1), (10, 10), (0, 0), xp=xp))
@@ -418,6 +437,8 @@ def test_make_hexagonal_grid():
     grid = make_hexagonal_grid(circum_diameter=1, n_rings=3, xp=xp)
 
     assert grid.size == 37
+    assert_weights_are_arrays(grid)
+    assert grid.weights.ndim == 0
 
 def test_make_chebyshev_grid():
     grid = make_chebyshev_grid(dims=[10, 20], xp=xp)

@@ -14,8 +14,9 @@ class Grid(object):
     ----------
     coords : Coords
         The actual definition of the coordinate values.
-    weights : array_like or None
+    weights : array_like, scalar or None
         The interval size, area, volume or hypervolume of each point, depending on the number of dimensions.
+        A scalar weight is interpreted as a constant weight for all points.
         If this is None (default), the weights will be attempted to be calculated on the fly when needed.
 
     Attributes
@@ -222,17 +223,22 @@ class Grid(object):
         The weights are attempted to be calculated on the fly if not set. If this fails, a warning is emitted and all points will be given an equal weight of one.
         '''
         if self._weights is None:
-            self._weights = self.__class__._get_automatic_weights(self.coords)
+            weights = self.__class__._get_automatic_weights(self.coords)
 
-            if self._weights is None:
-                self._weights = 1
+            if weights is None:
+                weights = 1.0
                 warnings.warn('No automatic weights could be calculated for this grid.', stacklevel=2)
+
+            self.weights = weights
 
         return self._weights
 
     @weights.setter
     def weights(self, weights):
-        self._weights = weights
+        if weights is None:
+            self._weights = None
+        else:
+            self._weights = self.xp.asarray(weights)
 
     @property
     def points(self):

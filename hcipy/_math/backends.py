@@ -53,6 +53,9 @@ def infer_xp(*arrays):
     ValueError
         If xp cannot be inferred, no `default_backend` is configured, and
         use_array_api is True
+    ImportError
+        If a `default_backend` is configured but its module cannot be imported.
+        This includes ModuleNotFoundError for unavailable optional backends.
     """
     # Filter out None values
     arrays = tuple(a for a in arrays if a is not None)

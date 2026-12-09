@@ -589,6 +589,24 @@ def test_fourier_rotation_geometry():
     mse = np.mean(np.abs(rotated_image - expected_rotated_image)**2)
     assert mse < 2e-3
 
+@pytest.mark.parametrize('dims', [[16, 32], [17, 25]])
+def test_fourier_rotation_rectangular_grid(dims):
+    grid = make_pupil_grid(dims)
+    aperture = make_rectangular_aperture([0.5, 0.2])
+    field = aperture(grid)
+
+    angle = np.deg2rad(30)
+    rotator = FourierRotation(grid, angle)
+    rotated = rotator.forward(field)
+
+    expected = make_rotated_aperture(aperture, angle)(grid)
+
+    assert rotated.grid == grid
+    assert np.mean(np.abs(rotated - expected)**2) < 2e-2
+
+    back = rotator.backward(rotated)
+    assert np.mean(np.abs(back - field)**2) < 2e-2
+
 def test_fourier_rotation_invalid_grid():
     # Test with a 1D grid (non-2D)
     grid_1d = make_uniform_grid(16, 1)

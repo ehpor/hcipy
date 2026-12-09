@@ -492,14 +492,16 @@ class FourierRotation:
         if not input_grid.is_regular or input_grid.ndim != 2:
             raise ValueError('The input grid should be 2D and regularly spaced.')
 
-        self._padding = tuple(n // 2 for n in input_grid.shape)
+        # Padding is stored in coordinate order, matching input_grid.dims.
+        self._padding = tuple(n // 2 for n in input_grid.dims)
 
         xp = input_grid.xp
-        zero = input_grid.zero - input_grid.delta * xp.asarray(self._padding[::-1])
-        dims = tuple(n + 2 * padding for n, padding in zip(input_grid.dims, self._padding[::-1]))
+        zero = input_grid.zero - input_grid.delta * xp.asarray(self._padding)
+        dims = tuple(n + 2 * padding for n, padding in zip(input_grid.dims, self._padding))
         self._padded_grid = CartesianGrid(RegularCoords(input_grid.delta, dims, zero))
 
-        self._cropping = tuple(slice(pad, pad + dim) for pad, dim in zip(self._padding, input_grid.shape))
+        self._shape_padding = tuple((padding, padding) for padding in self._padding[::-1])
+        self._cropping = tuple(slice(pad, pad + dim) for pad, dim in zip(self._padding[::-1], input_grid.shape))
 
         self._shear_x = FourierShear(self._padded_grid, shear=0, shear_dim=0)
         self._shear_y = FourierShear(self._padded_grid, shear=0, shear_dim=1)
@@ -561,8 +563,8 @@ class FourierRotation:
         if self.num_rotations == 0:
             return field
 
-        # Pad the field.
-        f = np.pad(field.shaped, self._padding[::-1])
+        # Pad the field. This uses per-axis padding for rectangular grids.
+        f = np.pad(field.shaped, self._shape_padding)
         f = Field(f.ravel(), self._padded_grid)
 
         # Perform the shears.

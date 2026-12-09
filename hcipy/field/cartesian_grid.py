@@ -174,7 +174,7 @@ class CartesianGrid(Grid):
         xp = coords.xp
 
         if coords.is_regular:
-            return xp.prod(coords.delta)
+            return xp.asarray(xp.prod(coords.delta))
         elif coords.is_separated:
             weights = None
             n = coords.ndim

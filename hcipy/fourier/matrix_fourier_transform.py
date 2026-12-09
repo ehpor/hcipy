@@ -81,11 +81,15 @@ class MatrixFourierTransform(FourierTransform):
             self.weights_output = (self.output_grid.weights / (2 * np.pi)**self.ndim).astype(float_dtype, copy=False)
 
             # If all input weights are all the same, use a scalar instead.
-            if not np.isscalar(self.weights_input) and np.all(self.weights_input == self.weights_input[0]):
+            if np.ndim(self.weights_input) == 0:
+                self.weights_input = self.weights_input[()]
+            elif np.all(self.weights_input == self.weights_input[0]):
                 self.weights_input = self.weights_input[0]
 
             # If all output weights are all the same, use a scalar instead.
-            if not np.isscalar(self.weights_output) and np.all(self.weights_output == self.weights_output[0]):
+            if np.ndim(self.weights_output) == 0:
+                self.weights_output = self.weights_output[()]
+            elif np.all(self.weights_output == self.weights_output[0]):
                 self.weights_output = self.weights_output[0]
 
             if self.ndim == 1:

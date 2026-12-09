@@ -208,7 +208,7 @@ class SingleModeFiberInjection(OpticalElement):
             position = np.array(position)
 
         self.output_grid = CartesianGrid(RegularCoords([1, 1], [1, 1], position))
-        self.output_grid.weights = 1
+        self.output_grid.weights = 1.0
 
         # Compute the fiber mode and normalize.
         self.mode = mode(self.input_grid.shifted(-position))

@@ -35,10 +35,18 @@ First, configure HCIPy to use NewStyleField by creating or editing a configurati
 
    use_array_api: true
 
+You can also set a default backend for functions that create arrays internally, so that you do not have to pass ``xp`` explicitly to every call:
+
+.. code-block:: yaml
+
+   default_backend: cupy
+
+The value can be a backend alias such as ``numpy``, ``cupy``, ``jax``, ``torch`` or ``array_api_strict``, or an import path such as ``jax.numpy``. If the backend can be inferred from the input arrays, the inferred backend takes precedence over this default. The default backend is only used when ``use_array_api`` is enabled, since legacy fields only support NumPy.
+
 .. important::
    The choice between OldStyleField and NewStyleField is made at the time HCIPy is imported and **cannot be changed afterwards**. You must set this configuration before importing HCIPy in your Python script, either in a configuration file or through the ``HCIPY_USE_ARRAY_API=true`` environment variable, e.g. ``HCIPY_USE_ARRAY_API=true python your_script.py``.
 
-Note that backend selection is explicit - HCIPy does not automatically switch to GPU backends even when available. You must intentionally create fields using a backend that uses GPU acceleration. This design gives you full control over where computations occur and allows you to mix CPU and GPU operations in the same script by creating different fields with different backends.
+Note that backend selection is explicit - HCIPy does not automatically switch to GPU backends even when available. You must intentionally create fields using a backend that uses GPU acceleration, either by passing arrays from that backend or by setting ``default_backend`` in the configuration. This design gives you full control over where computations occur and allows you to mix CPU and GPU operations in the same script by creating different fields with different backends.
 
 Now you can create fields using CuPy arrays for GPU acceleration:
 

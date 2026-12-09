@@ -525,9 +525,9 @@ class FourierRotation:
         self.num_rotations = int(np.ceil(abs(self.angle) / max_angle))
         small_angle = self.angle / self.num_rotations
 
-        self._shear_x.shear = np.tan(small_angle / 2)
-        self._shear_y.shear = -np.sin(small_angle)
-        self._shear_x_double.shear = 2 * np.tan(small_angle / 2)
+        self._shear_x.shear = -np.tan(small_angle / 2)
+        self._shear_y.shear = np.sin(small_angle)
+        self._shear_x_double.shear = -2 * np.tan(small_angle / 2)
 
     def forward(self, field):
         '''Return the forward rotation of the input field.

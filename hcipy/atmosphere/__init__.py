@@ -10,6 +10,8 @@ __all__ = [
     'fried_parameter_to_seeing',
     'FiniteAtmosphericLayer',
     'InfiniteAtmosphericLayer',
+    'InfinitePhaseScreen',
+    'make_power_law_psd',
     'ModalAdaptiveOpticsLayer',
     'make_standard_atmospheric_layers',
     'make_mauna_kea_atmospheric_layers',
@@ -21,5 +23,6 @@ __all__ = [
 from .atmospheric_model import *
 from .finite_atmospheric_layer import *
 from .infinite_atmospheric_layer import *
+from .infinite_phase_screen import *
 from .modal_adaptive_optics_layer import *
 from .standard_atmosphere import *

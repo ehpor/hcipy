@@ -59,7 +59,9 @@ class AngularSpectrumPropagator(AgnosticOpticalElement):
 
                 def impulse_response(grid):
                     r_squared = grid.x**2 + grid.y**2 + self.distance**2
-                    r = np.sqrt(r_squared)
+                    # For negative distances, r is negative as well, so that the spherical wave
+                    # has the opposite phase and the propagation is backwards.
+                    r = np.sign(self.distance) * np.sqrt(r_squared)
                     cos_theta = self.distance / r
 
                     return Field(cos_theta / (2 * np.pi) * np.exp(1j * k * r) * (1 / r_squared - 1j * k / r), grid)

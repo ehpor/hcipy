@@ -251,3 +251,27 @@ def test_fresnel_propagation_gaussian_in_medium(distance, refractive_index):
 
     # Allow for the finite grid and the default averaging of the propagation kernel.
     assert relative_error < 0.003
+
+@pytest.mark.parametrize('propagator', [FresnelPropagator, AngularSpectrumPropagator])
+@pytest.mark.parametrize('relative_distance', [0.5, 2])
+def test_nearfield_propagation_negative_distance(propagator, relative_distance):
+    wavelength = 500e-9
+    size = 16e-3
+
+    pupil_grid = make_pupil_grid(128, size)
+
+    # The propagators switch from transfer function to impulse response at this distance.
+    threshold_distance = np.min(pupil_grid.delta) * size / wavelength
+    distance = relative_distance * threshold_distance
+
+    # Use a converging beam, as a field with a flat phase has the same intensity
+    # after propagating forwards and backwards.
+    aperture = evaluate_supersampled(make_circular_aperture(size / 4), pupil_grid, 2)
+    phase = -np.pi * pupil_grid.as_('polar').r**2 / (wavelength * 4 * threshold_distance)
+    wf = Wavefront(aperture * np.exp(1j * phase), wavelength)
+
+    prop_pos = propagator(pupil_grid, distance)
+    prop_neg = propagator(pupil_grid, -distance)
+
+    assert np.allclose(prop_neg.forward(wf).electric_field, prop_pos.backward(wf).electric_field)
+    assert np.allclose(prop_neg.backward(wf).electric_field, prop_pos.forward(wf).electric_field)

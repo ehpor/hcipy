@@ -582,12 +582,56 @@ def test_fourier_rotation_geometry():
 
     # Rotate the original image by the same angle using a reference rotation (e.g., make_rotated_aperture)
     # This assumes make_rotated_aperture is a reliable reference for geometric rotation.
-    reference_rotator = make_rotated_aperture(make_rectangular_aperture([0.5, 0.2]), -angle)
+    reference_rotator = make_rotated_aperture(make_rectangular_aperture([0.5, 0.2]), angle)
     expected_rotated_image = reference_rotator(grid)
 
     # Compare the Fourier rotated image with the geometrically rotated reference
     mse = np.mean(np.abs(rotated_image - expected_rotated_image)**2)
     assert mse < 2e-3
+
+@pytest.mark.parametrize('angle_deg', [-30, 30, 90])
+def test_fourier_rotation_direction(angle_deg):
+    grid = make_pupil_grid(128)
+
+    center = np.array([0.2, 0.1])
+    sigma = 0.03
+    field = Field(
+        np.exp(-((grid.x - center[0])**2 + (grid.y - center[1])**2) / (2 * sigma**2)),
+        grid,
+    )
+
+    angle = np.deg2rad(angle_deg)
+    rotated = FourierRotation(grid, angle).forward(field)
+
+    centroid = np.array([
+        np.sum(grid.x * rotated),
+        np.sum(grid.y * rotated),
+    ]) / np.sum(rotated)
+
+    expected_centroid = np.array([
+        np.cos(angle) * center[0] - np.sin(angle) * center[1],
+        np.sin(angle) * center[0] + np.cos(angle) * center[1],
+    ])
+
+    assert np.allclose(centroid, expected_centroid, atol=1e-2)
+
+@pytest.mark.parametrize('dims', [[16, 32], [17, 25]])
+def test_fourier_rotation_rectangular_grid(dims):
+    grid = make_pupil_grid(dims)
+    aperture = make_rectangular_aperture([0.5, 0.2])
+    field = aperture(grid)
+
+    angle = np.deg2rad(30)
+    rotator = FourierRotation(grid, angle)
+    rotated = rotator.forward(field)
+
+    expected = make_rotated_aperture(aperture, angle)(grid)
+
+    assert rotated.grid == grid
+    assert np.mean(np.abs(rotated - expected)**2) < 2e-2
+
+    back = rotator.backward(rotated)
+    assert np.mean(np.abs(back - field)**2) < 2e-2
 
 def test_fourier_rotation_invalid_grid():
     # Test with a 1D grid (non-2D)

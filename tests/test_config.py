@@ -1,6 +1,9 @@
 from hcipy import Configuration
+from hcipy._math.backends import infer_xp
 from hcipy.config import on_config_change
 from hcipy.config.migrate import _cli
+import array_api_strict
+import numpy as np
 import pytest
 from pydantic import ValidationError
 import sys
@@ -69,6 +72,30 @@ def test_assignment_errors():
 
     with pytest.raises(ValidationError):
         Configuration().fft_method = 'scipy'
+
+def test_default_backend():
+    assert Configuration().default_backend is None
+
+    # In legacy mode, numpy remains the fallback regardless of the configured
+    # default backend.
+    Configuration().default_backend = 'array_api_strict'
+    assert infer_xp() is np
+
+    # Without a default backend, not being able to infer xp is an error when
+    # using new-style fields.
+    Configuration().use_array_api = True
+    Configuration().default_backend = None
+    with pytest.raises(ValueError):
+        infer_xp()
+
+    Configuration().default_backend = 'numpy'
+    assert infer_xp() is np
+
+    # The default backend does not override a backend inferred from arrays.
+    Configuration().default_backend = 'array_api_strict'
+    assert infer_xp(np.zeros(1)) is not array_api_strict
+
+    assert infer_xp() is array_api_strict
 
 def test_migrate_config_file():
     from hcipy.config import migrate_config_file

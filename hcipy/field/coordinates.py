@@ -212,7 +212,9 @@ class UnstructuredCoords(Coords):
         A tuple of a list of positions for each dimension.
     xp : module, optional
         The array namespace (e.g., numpy, cupy, jax.numpy). If not provided,
-        it will be inferred from the input arrays.
+        it is inferred from the inputs. If it cannot be inferred, the
+        configured `default_backend` is used for new-style Fields, while
+        legacy Fields fall back to numpy.
     '''
     def __init__(self, coords, xp=None):
         if xp is None:
@@ -362,7 +364,9 @@ class SeparatedCoords(Coords):
         A tuple of a list of coordinates along each dimension.
     xp : module, optional
         The array namespace (e.g., numpy, cupy, jax.numpy). If not provided,
-        it will be inferred from the input arrays.
+        it is inferred from the inputs. If it cannot be inferred, the
+        configured `default_backend` is used for new-style Fields, while
+        legacy Fields fall back to numpy.
 
     Attributes
     ----------
@@ -543,7 +547,9 @@ class RegularCoords(Coords):
         The coordinates for the first point.
     xp : module, optional
         The array namespace (e.g., numpy, cupy, jax.numpy). If not provided,
-        it will be inferred from the delta and zero arrays.
+        it is inferred from the inputs. If it cannot be inferred, the
+        configured `default_backend` is used for new-style Fields, while
+        legacy Fields fall back to numpy.
 
     Attributes
     ----------

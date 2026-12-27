@@ -71,6 +71,7 @@ class Configuration(BaseSettings):
 
     # Core
     use_array_api: bool = False
+    default_backend: str | None = None
 
     # Internal class management
     _instance: ClassVar[Configuration | None] = None

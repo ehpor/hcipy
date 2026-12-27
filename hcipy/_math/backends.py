@@ -1,8 +1,38 @@
+import importlib
 import numpy as np
 import array_api_compat
 from ..config import Configuration
 import sys
 from typing import Any
+
+# Aliases for backends whose module path differs from their name, or that need
+# Array API compatibility shims. Backends importable by their alias directly
+# (for example, numpy) are handled by the fallback in import_backend().
+_BACKEND_MODULE_ALIASES = {
+    'cupy': 'array_api_compat.cupy',
+    'jax': 'jax.numpy',
+    'torch': 'array_api_compat.torch',
+}
+
+def import_backend(name):
+    """Import the array namespace module for a backend name.
+
+    A backend can be specified either by its import path (for example
+    ``'jax.numpy'``) or by one of the aliases in `_BACKEND_MODULE_ALIASES`
+    (for example ``'jax'``).
+
+    Parameters
+    ----------
+    name : str
+        The name of the backend.
+
+    Returns
+    -------
+    module
+        The array namespace module.
+    """
+    module_name = _BACKEND_MODULE_ALIASES.get(name, name)
+    return importlib.import_module(module_name)
 
 def infer_xp(*arrays):
     """Infer xp from input arrays.
@@ -15,12 +45,17 @@ def infer_xp(*arrays):
     Returns
     -------
     xp : module
-        The inferred xp module, or numpy as fallback (in legacy mode)
+        The inferred xp module, the configured `default_backend` if one is
+        set and use_array_api is True, or numpy as fallback (in legacy mode)
 
     Raises
     ------
     ValueError
-        If xp cannot be inferred and use_array_api is True
+        If xp cannot be inferred, no `default_backend` is configured, and
+        use_array_api is True
+    ImportError
+        If a `default_backend` is configured but its module cannot be imported.
+        This includes ModuleNotFoundError for unavailable optional backends.
     """
     # Filter out None values
     arrays = tuple(a for a in arrays if a is not None)
@@ -31,9 +66,15 @@ def infer_xp(*arrays):
         except (ValueError, TypeError):
             pass
 
-    # If we get here, xp could not be inferred
+    # If we get here, xp could not be inferred.
     if Configuration().use_array_api:
+        default_backend = Configuration().default_backend
+        if default_backend is not None:
+            return import_backend(default_backend)
+
         raise ValueError("xp must be specified when arrays don't provide it")
+
+    # Legacy fields only support numpy.
     return np
 
 def to_numpy(arr):

@@ -26,7 +26,7 @@ class PhotonicLantern(OpticalElement):
             self.lantern_modes = ModeBasis(self.lantern_modes)
 
         self.output_grid = CartesianGrid(RegularCoords([1, 1], [self.num_modes, 1], np.zeros(2)))
-        self.output_grid.weights = 1
+        self.output_grid.weights = 1.0
 
         self.projection_matrix = self.lantern_modes.transformation_matrix
 

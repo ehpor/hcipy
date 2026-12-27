@@ -662,9 +662,6 @@ def make_hexike_basis(grid, num_modes, circum_diameter, hexagon_angle=0, cache=N
 
     sqrt_weights = np.sqrt(grid.weights)
 
-    if np.isscalar(sqrt_weights):
-        sqrt_weights = np.array([sqrt_weights])
-
     # Un-normalize the zernike modes using the weights of the grid.
     zernike_basis.transformation_matrix *= np.array(hexagonal_aperture * sqrt_weights)[:, np.newaxis]
 
@@ -684,7 +681,7 @@ def make_hexike_basis(grid, num_modes, circum_diameter, hexagon_angle=0, cache=N
 
     # Renormalize the resulting functions using the area of a hexagon and the grid weights.
     area_hexagon = 3 * np.sqrt(3) / 8 * circum_diameter**2
-    hexike_basis.transformation_matrix *= np.array(np.sqrt(area_hexagon) / sqrt_weights)[:, np.newaxis]
+    hexike_basis.transformation_matrix *= np.array(np.sqrt(area_hexagon) / sqrt_weights).reshape((-1, 1))
 
     return hexike_basis
 
@@ -900,9 +897,6 @@ def make_keystone_basis(grid, num_modes, inner_diameter, outer_diameter, angle_w
 
     sqrt_weights = np.sqrt(grid.weights)
 
-    if np.isscalar(sqrt_weights):
-        sqrt_weights = np.array([sqrt_weights])
-
     # Apply the aperture mask and quadrature weights before orthogonalization.
     zernike_basis.transformation_matrix *= np.array(keystone_aperture * sqrt_weights)[:, np.newaxis]
 
@@ -927,6 +921,6 @@ def make_keystone_basis(grid, num_modes, inner_diameter, outer_diameter, angle_w
     keystone_basis = ModeBasis(Q / np.sign(np.diag(R)), grid)
 
     # Normalize the modes to unit RMS over the keystone aperture.
-    keystone_basis.transformation_matrix *= np.array(np.sqrt(area) / sqrt_weights)[:, np.newaxis]
+    keystone_basis.transformation_matrix *= np.array(np.sqrt(area) / sqrt_weights).reshape((-1, 1))
 
     return keystone_basis

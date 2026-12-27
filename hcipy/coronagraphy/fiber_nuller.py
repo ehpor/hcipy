@@ -27,7 +27,7 @@ class FiberNuller(OpticalElement):
         self.prop = FraunhoferPropagator(self.input_grid, self.focal_grid)
 
         self.output_grid = CartesianGrid(RegularCoords([1, 1], [1, 1], np.zeros(2)))
-        self.output_grid.weights = 1
+        self.output_grid.weights = 1.0
 
     def forward(self, wavefront):
         '''Propagate a wavefront through the fiber nuller

@@ -1,0 +1,25 @@
+%YAML 1.1
+---
+$schema: http://stsci.edu/schemas/yaml-schema/draft-01
+id: asdf://hcipy.org/schemas/grid-1.0.0
+title: HCIPy Grid
+description: A set of points in an HCIPy coordinate system.
+type: object
+properties:
+  coordinate_system:
+    description: The name of the coordinate system.
+    type: string
+  coords:
+    description: The coordinates of the grid.
+    anyOf:
+      - tag: asdf://hcipy.org/tags/unstructured-coords-1.*
+      - tag: asdf://hcipy.org/tags/separated-coords-1.*
+      - tag: asdf://hcipy.org/tags/regular-coords-1.*
+  weights:
+    description: The weight of each point, or null if not explicitly stored.
+    anyOf:
+      - type: "null"
+      - type: number
+      - tag: tag:stsci.edu:asdf/core/ndarray-1.*
+required: [coordinate_system, coords, weights]
+...

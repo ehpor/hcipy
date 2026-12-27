@@ -81,7 +81,7 @@ class ModeBasis(object):
         else:
             transformation_matrix = np.array(tree['transformation_matrix'])
 
-        if 'grid' in tree:
+        if tree.get('grid') is not None:
             mode_basis = cls(transformation_matrix, Grid.from_dict(tree['grid']))
         else:
             mode_basis = cls(transformation_matrix)
@@ -110,7 +110,7 @@ class ModeBasis(object):
             transformation_matrix = self.transformation_matrix
 
         tree = {
-            'grid': self.grid.to_dict(),
+            'grid': self.grid.to_dict() if self.grid is not None else None,
             'transformation_matrix': transformation_matrix,
             'is_sparse': self.is_sparse
         }

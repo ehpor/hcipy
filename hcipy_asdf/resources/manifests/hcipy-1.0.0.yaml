@@ -1,0 +1,20 @@
+%YAML 1.1
+---
+id: asdf://hcipy.org/manifests/hcipy-1.0.0
+extension_uri: asdf://hcipy.org/extensions/hcipy-1.0.0
+title: HCIPy ASDF extension 1.0.0
+description: ASDF tags for HCIPy grids, fields and mode bases.
+tags:
+  - tag_uri: asdf://hcipy.org/tags/grid-1.0.0
+    schema_uri: asdf://hcipy.org/schemas/grid-1.0.0
+  - tag_uri: asdf://hcipy.org/tags/unstructured-coords-1.0.0
+    schema_uri: asdf://hcipy.org/schemas/unstructured-coords-1.0.0
+  - tag_uri: asdf://hcipy.org/tags/separated-coords-1.0.0
+    schema_uri: asdf://hcipy.org/schemas/separated-coords-1.0.0
+  - tag_uri: asdf://hcipy.org/tags/regular-coords-1.0.0
+    schema_uri: asdf://hcipy.org/schemas/regular-coords-1.0.0
+  - tag_uri: asdf://hcipy.org/tags/field-1.0.0
+    schema_uri: asdf://hcipy.org/schemas/field-1.0.0
+  - tag_uri: asdf://hcipy.org/tags/mode-basis-1.0.0
+    schema_uri: asdf://hcipy.org/schemas/mode-basis-1.0.0
+...

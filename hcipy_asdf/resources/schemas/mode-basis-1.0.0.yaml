@@ -1,0 +1,35 @@
+%YAML 1.1
+---
+$schema: http://stsci.edu/schemas/yaml-schema/draft-01
+id: asdf://hcipy.org/schemas/mode-basis-1.0.0
+title: HCIPy ModeBasis
+description: A linear basis of modes.
+type: object
+properties:
+  transformation_matrix:
+    description: The dense transformation matrix or sparse matrix components.
+    anyOf:
+      - tag: tag:stsci.edu:asdf/core/ndarray-1.*
+      - type: object
+        properties:
+          data:
+            tag: tag:stsci.edu:asdf/core/ndarray-1.*
+          indices:
+            tag: tag:stsci.edu:asdf/core/ndarray-1.*
+          indptr:
+            tag: tag:stsci.edu:asdf/core/ndarray-1.*
+          shape:
+            type: array
+            items:
+              type: integer
+        required: [data, indices, indptr, shape]
+  grid:
+    description: The grid on which the modes are defined, or null.
+    anyOf:
+      - type: "null"
+      - tag: asdf://hcipy.org/tags/grid-1.*
+  is_sparse:
+    description: Whether the mode basis stores its modes sparsely.
+    type: boolean
+required: [transformation_matrix, grid, is_sparse]
+...

@@ -167,7 +167,7 @@ class OldStyleField(FieldBase, np.ndarray):
         '''
         tree = {
             'values': np.asarray(self),
-            'grid': self.grid.to_dict()
+            'grid': self.grid.to_dict() if self.grid is not None else None
         }
 
         return tree
@@ -667,7 +667,7 @@ class NewStyleField(FieldBase):
         '''
         return {
             "values": to_numpy(self.data),
-            "grid": self.grid.to_dict()
+            "grid": self.grid.to_dict() if self.grid is not None else None,
         }
 
     @classmethod
@@ -690,7 +690,9 @@ class NewStyleField(FieldBase):
         '''
         from .grid import Grid
 
-        return cls(np.asarray(val['values']), Grid.from_dict(val['grid']))
+        grid = Grid.from_dict(val['grid']) if val.get('grid') is not None else None
+
+        return cls(np.asarray(val['values']), grid)
 
     trace = None
     transpose = None

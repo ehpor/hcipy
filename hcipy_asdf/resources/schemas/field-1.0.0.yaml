@@ -1,0 +1,18 @@
+%YAML 1.1
+---
+$schema: http://stsci.edu/schemas/yaml-schema/draft-01
+id: asdf://hcipy.org/schemas/field-1.0.0
+title: HCIPy Field
+description: A physical quantity defined at each point of a grid.
+type: object
+properties:
+  values:
+    description: The values or tensors at each grid point.
+    tag: tag:stsci.edu:asdf/core/ndarray-1.*
+  grid:
+    description: The grid on which the values are defined, or null.
+    anyOf:
+      - type: "null"
+      - tag: asdf://hcipy.org/tags/grid-1.*
+required: [values, grid]
+...

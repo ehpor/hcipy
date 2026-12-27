@@ -1,0 +1,15 @@
+%YAML 1.1
+---
+$schema: http://stsci.edu/schemas/yaml-schema/draft-01
+id: asdf://hcipy.org/schemas/unstructured-coords-1.0.0
+title: HCIPy UnstructuredCoords
+description: An unstructured list of coordinate points.
+type: object
+properties:
+  coords:
+    description: One array of coordinate values per dimension.
+    type: array
+    items:
+      tag: tag:stsci.edu:asdf/core/ndarray-1.*
+required: [coords]
+...

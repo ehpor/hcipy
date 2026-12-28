@@ -118,6 +118,6 @@ def get_fringe_visibility(intensity):
             'Fringe visibility is undefined when all intensities are zero.'
         )
 
-    # Scale by the peak before adding so that the sum cannot overflow.
-    contrast = (intensity_max - intensity_min) / intensity_max
-    return contrast / (1 + intensity_min / intensity_max)
+    # Subtract before dividing so that nearby intensities stay distinguishable.
+    fractional_range = (intensity_max - intensity_min) / intensity_max
+    return fractional_range / (2 - fractional_range)

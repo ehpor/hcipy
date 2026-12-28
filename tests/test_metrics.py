@@ -13,13 +13,16 @@ from hcipy import get_fringe_visibility
         (np.array([100, 200], dtype=np.uint8), 1 / 3),
         (np.array([30000, 60000], dtype=np.uint16), 1 / 3),
         (np.array([32768, 32768], dtype=np.uint16), 0.0),
+        (np.array([1, 2], dtype=np.float16), 1 / 3),
+        (np.array([9_999_999, 10_000_000], dtype=np.float32), 1 / 19_999_999),
+        (np.array([2**64 - 2, 2**64 - 1], dtype=np.uint64), 1 / (2**65 - 3)),
         ([1e308, 1.5e308], 0.2),
     ]
 )
 def test_get_fringe_visibility(intensity, expected):
     visibility = get_fringe_visibility(intensity)
 
-    assert visibility == pytest.approx(expected)
+    assert float(visibility) == pytest.approx(expected, abs=0, rel=1e-6)
 
 
 def test_get_fringe_visibility_is_scaling_invariant():

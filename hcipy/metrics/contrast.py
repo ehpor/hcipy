@@ -110,13 +110,14 @@ def get_fringe_visibility(intensity):
     if np.any(intensity < 0):
         raise ValueError('The intensity samples must be non-negative.')
 
-    intensity_min = np.min(intensity)
-    intensity_max = np.max(intensity)
-    denominator = intensity_max + intensity_min
+    intensity_min = np.min(intensity).item()
+    intensity_max = np.max(intensity).item()
 
-    if denominator == 0:
+    if intensity_max == 0:
         raise ValueError(
             'Fringe visibility is undefined when all intensities are zero.'
         )
 
-    return (intensity_max - intensity_min) / denominator
+    # Subtract before dividing so that nearby intensities stay distinguishable.
+    fractional_range = (intensity_max - intensity_min) / intensity_max
+    return fractional_range / (2 - fractional_range)

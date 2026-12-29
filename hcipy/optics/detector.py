@@ -126,6 +126,9 @@ class NoiselessDetector(Detector):
         else:
             power = wavefront
 
+        if self.subsampling > 1:
+            power = subsample_field(power, subsampling=self.subsampling, new_grid=self.detector_grid, statistic='sum')
+
         self.accumulated_charge += power * dt * weight
 
     def read_out(self):

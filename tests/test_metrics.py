@@ -57,6 +57,15 @@ def test_binned_profile_includes_last_bin_edge():
     assert np.allclose(std_profile, [0, np.std([1, 1, 5])])
 
 
+def test_binned_profile_sum():
+    x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    y = np.array([1.0, 2.0, np.nan, 3.0, 4.0])
+
+    _, profile, _, _ = binned_profile(y, x, bins=2, statistic='sum')
+
+    assert np.allclose(profile, [3, 7])
+
+
 def test_radial_profile_includes_largest_radius():
     # The corners are at a radius of exactly sqrt(2), which is the last bin edge.
     grid = make_pupil_grid(3, 3)

@@ -59,7 +59,7 @@ def binned_profile(y, x, bins=20, statistic='mean'):
     # The last bin includes its right edge, just like in np.histogram().
     which_bin[np.asarray(x) == bins[-1]] = num_bins
 
-    statistics = {'mean': np.nanmean, 'median': np.nanmedian, 'max': np.nanmax, 'min': np.nanmin, 'std': np.nanstd, 'var': np.nanvar}
+    statistics = {'mean': np.nanmean, 'sum': np.nansum, 'median': np.nanmedian, 'max': np.nanmax, 'min': np.nanmin, 'std': np.nanstd, 'var': np.nanvar}
 
     if statistic not in statistics:
         raise ValueError('Statistic %s not implemented.' % statistic)

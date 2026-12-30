@@ -104,6 +104,24 @@ def test_statistics_noisy_detector():
         # testing if the image from the detector matches the subsampled aperture
         assert np.allclose(aperture_subsampled, detector_image)
 
+def test_noiseless_detector_subsampling():
+    detector_grid = make_pupil_grid(32)
+
+    for subsampling in [1, 2, 4]:
+        detector = NoiselessDetector(detector_grid, subsampling=subsampling)
+        aperture = make_circular_aperture(1)(detector.input_grid)
+        wavefront = Wavefront(aperture)
+
+        # Integrate two times to check that the charge accumulates.
+        detector.integrate(wavefront, dt=1)
+        detector.integrate(wavefront, dt=2)
+        image = detector.read_out()
+
+        expected = 3 * subsample_field(wavefront.power, subsampling, detector_grid, statistic='sum')
+
+        assert image.grid == detector_grid
+        assert np.allclose(image, expected)
+
 def test_glass_catalogue():
     bk7 = get_refractive_index('N-BK7')
     assert np.allclose(bk7(500e-9), 1.5214144761028994)

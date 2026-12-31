@@ -53,7 +53,7 @@ class StepIndexFiber(AgnosticOpticalElement):
         in the near infrared.
     '''
     def __init__(self, core_radius, NA, fiber_length, position=None, cladding_refractive_index=1.45):
-        super().__init__(False, True)
+        super().__init__(True, True)
 
         self._core_radius = core_radius
         self._NA = NA
@@ -86,7 +86,9 @@ class StepIndexFiber(AgnosticOpticalElement):
     def V(self, wavelength):  # noqa: N802
         '''The normalized frequency parameter for step-index fibers.
         '''
-        return 2 * np.pi / wavelength * self.core_radius * self.NA
+        NA = self.evaluate_parameter(self.NA, None, None, wavelength)
+
+        return 2 * np.pi / wavelength * self.core_radius * NA
 
     def mode_field_radius(self, wavelength):
         '''The mode field radius of the fiber.
@@ -190,7 +192,7 @@ class StepIndexFiber(AgnosticOpticalElement):
         output_electric_field = np.einsum('...i, ij->...j', mode_coefficients * np.exp(1j * instance_data.beta * self.fiber_length), M.T)
         output_electric_field = Field(output_electric_field, wavefront.grid)
 
-        return Wavefront(output_electric_field, wavefront.wavelength)
+        return Wavefront(output_electric_field, wavefront.wavelength, wavefront.input_stokes_vector)
 
     @make_agnostic_backward
     def backward(self, instance_data, wavefront):
@@ -211,7 +213,7 @@ class StepIndexFiber(AgnosticOpticalElement):
         output_electric_field = np.einsum('...i, ij->...j', mode_coefficients * np.exp(-1j * instance_data.beta * self.fiber_length), M.T)
         output_electric_field = Field(output_electric_field, wavefront.grid)
 
-        return Wavefront(output_electric_field, wavefront.wavelength)
+        return Wavefront(output_electric_field, wavefront.wavelength, wavefront.input_stokes_vector)
 
 class SingleModeFiberInjection(OpticalElement):
     '''Injection into a single mode fiber.

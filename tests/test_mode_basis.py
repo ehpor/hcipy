@@ -346,6 +346,45 @@ def test_lp_modes():
             product = np.real(np.sum(m1 * m2.conj() * grid.weights))
             assert np.abs(product - 1 if i == j else 0) <= 1e-2
 
+def test_lp_mode_propagation_constants():
+    wavelength = 1e-6
+    core_radius = 5e-6
+    n_cladding = 1.45
+    n_core = 1.46
+
+    k = 2 * np.pi / wavelength
+    V = k * core_radius * np.sqrt(n_core**2 - n_cladding**2)
+
+    grid = make_pupil_grid(64, 4 * core_radius)
+    modes, betas = make_lp_modes(grid, V, core_radius, return_betas=True, cladding_wavenumber=k * n_cladding)
+
+    # Solve the scalar Helmholtz equation numerically for each azimuthal order. The radial
+    # part is discretized using finite differences and symmetrized.
+    dr = 8 * core_radius / 4000
+    r = (np.arange(4000) + 0.5) * dr
+    k_squared = (k * np.where(r < core_radius, n_core, n_cladding))**2
+    off_diagonal = (r[:-1] + dr / 2) / np.sqrt(r[:-1] * r[1:]) / dr**2
+
+    reference = []
+    for m in range(10):
+        diagonal = k_squared - 2 / dr**2 - (m / r)**2
+        eigenvalues = scipy.linalg.eigh_tridiagonal(
+            diagonal, off_diagonal, eigvals_only=True,
+            select='v', select_range=((k * n_cladding)**2, (k * n_core)**2)
+        )
+
+        # Modes with m > 0 have both a sine and a cosine component.
+        reference.extend(np.sqrt(eigenvalues).repeat(2 if m > 0 else 1))
+    reference = np.sort(reference)[::-1]
+
+    assert len(modes) == len(reference)
+
+    # Compare relative to the spread of the propagation constants for guided modes.
+    assert np.allclose(betas, reference, rtol=0, atol=1e-3 * k * (n_core - n_cladding))
+
+    with pytest.raises(ValueError):
+        make_lp_modes(grid, V, core_radius, return_betas=True)
+
 def test_sparse_mode_basis():
     transformation_matrix = np.empty((100 * 100, 100))
     for i in range(100):

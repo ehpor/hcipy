@@ -109,8 +109,8 @@ def lp_azimuthal(m, theta):
     else:
         return np.sin(m * theta)
 
-def make_lp_modes(grid, V_number, core_radius, return_betas=False):
-    '''Make a ModeBasis out of the guided modes that are supported by a step-index fiber.
+def make_lp_modes(grid, V_number, core_radius, return_betas=False, cladding_wavenumber=None):
+    r'''Make a ModeBasis out of the guided modes that are supported by a step-index fiber.
 
     This function solves the eigenvalue equation of for a radial step-index profile fiber.
     It calculates the mode profiles and can also return the propagation constants.
@@ -124,14 +124,27 @@ def make_lp_modes(grid, V_number, core_radius, return_betas=False):
     core_radius : scalar
         The core radius of a step-index fiber.
     return_betas : bool
-        If true this function also returns the propagation constants.
+        If true this function also returns the propagation constants. This requires
+        `cladding_wavenumber`.
+    cladding_wavenumber : scalar or None
+        The wavenumber of the light in the cladding, that is :math:`2 \pi n / \lambda` with
+        `n` the refractive index of the cladding. The mode profiles do not depend on this value.
+
     Returns
     -------
     ModeBasis
         An ModeBasis containing all supported LP modes.
     array_like
         An array containing all propagation constants. This is only returned if return_betas is True.
+
+    Raises
+    ------
+    ValueError
+        If the propagation constants are requested without a cladding wavenumber.
     '''
+    if return_betas and cladding_wavenumber is None:
+        raise ValueError('The cladding wavenumber is required to calculate the propagation constants.')
+
     finding_new_modes = True
     m = 0
     num_modes = 0
@@ -139,7 +152,7 @@ def make_lp_modes(grid, V_number, core_radius, return_betas=False):
     # scaled grid
     R, Theta = grid.scaled(1 / core_radius).as_('polar').coords
     modes = []
-    betas = []
+    ws = []
     while finding_new_modes:
 
         solutions = find_branch_cuts(m, V_number)
@@ -147,7 +160,6 @@ def make_lp_modes(grid, V_number, core_radius, return_betas=False):
             for ui, wi in zip(solutions[0], solutions[1]):
 
                 radial_profile = lp_radial(m, ui, wi, R)
-                beta = np.sqrt((V_number**2 + wi**2 - ui**2) / (2 * core_radius**2))
 
                 ms = [m, -m] if m > 0 else [m]
                 for mi in ms:
@@ -158,20 +170,22 @@ def make_lp_modes(grid, V_number, core_radius, return_betas=False):
                     norm = np.sqrt(np.sum(mode_profile * mode_profile.conj() * grid.weights))
                     mode_profile /= norm
                     modes.append(mode_profile)
-                    betas.append(beta)
+                    ws.append(wi)
                     num_modes += 1
 
             m += 1
         else:
             finding_new_modes = False
 
-    # Sort the modes according to their propagation constant
-    betas = np.array(betas)
-    index_sorting = np.argsort(betas)[::-1]
+    # Sort the modes according to their propagation constant, which increases with w.
+    ws = np.array(ws)
+    index_sorting = np.argsort(ws)[::-1]
     modes = np.array(modes)[index_sorting].T
-    betas = betas[index_sorting]
 
     if return_betas:
-        return ModeBasis(modes, grid), np.array(betas)
+        # Outside of the core, the field decays as K_m(w r / a), so beta^2 = k_cladding^2 + (w / a)^2.
+        betas = np.sqrt(cladding_wavenumber**2 + (ws[index_sorting] / core_radius)**2)
+
+        return ModeBasis(modes, grid), betas
     else:
         return ModeBasis(modes, grid)

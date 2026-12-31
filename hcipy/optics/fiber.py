@@ -47,21 +47,35 @@ class StepIndexFiber(AgnosticOpticalElement):
         The length of the optical fiber.
     position : array_like
         The 2D position of the fiber in the optical plane.
+    cladding_refractive_index : scalar or function of wavelength
+        The refractive index of the cladding. Together with the numerical aperture, this sets the
+        propagation constants of the modes. The default is an approximate value for fused silica
+        in the near infrared.
     '''
-    def __init__(self, core_radius, NA, fiber_length, position=None):
-        super().__init__(False, True)
+    def __init__(self, core_radius, NA, fiber_length, position=None, cladding_refractive_index=1.45):
+        super().__init__(True, True)
 
         self._core_radius = core_radius
         self._NA = NA
         self.fiber_length = fiber_length
 
         self._position = np.zeros((2,)) if position is None else np.array(position)
+        self._cladding_refractive_index = cladding_refractive_index
 
     def make_instance(self, instance_data, input_grid, output_grid, wavelength):
         monochromatic_V = self.V(wavelength)
 
         instance_data.NA = self.evaluate_parameter(self._NA, input_grid, output_grid, wavelength)
-        instance_data.fiber_modes, instance_data.beta = make_lp_modes(input_grid.shifted(-self._position), monochromatic_V, self.core_radius, return_betas=True)
+
+        cladding_refractive_index = self.evaluate_parameter(self._cladding_refractive_index, input_grid, output_grid, wavelength)
+
+        instance_data.fiber_modes, instance_data.beta = make_lp_modes(
+            input_grid.shifted(-self._position),
+            monochromatic_V,
+            self.core_radius,
+            return_betas=True,
+            cladding_wavenumber=2 * np.pi / wavelength * cladding_refractive_index
+        )
 
     def num_modes(self, wavelength):
         '''The approximate number of modes of the fiber.
@@ -72,7 +86,9 @@ class StepIndexFiber(AgnosticOpticalElement):
     def V(self, wavelength):  # noqa: N802
         '''The normalized frequency parameter for step-index fibers.
         '''
-        return 2 * np.pi / wavelength * self.core_radius * self.NA
+        NA = self.evaluate_parameter(self.NA, None, None, wavelength)
+
+        return 2 * np.pi / wavelength * self.core_radius * NA
 
     def mode_field_radius(self, wavelength):
         '''The mode field radius of the fiber.
@@ -120,6 +136,18 @@ class StepIndexFiber(AgnosticOpticalElement):
 
     numerical_aperture = NA
 
+    @property
+    def cladding_refractive_index(self):
+        '''The refractive index of the cladding of this fiber.
+        '''
+        return self._cladding_refractive_index
+
+    @cladding_refractive_index.setter
+    def cladding_refractive_index(self, cladding_refractive_index):
+        self._cladding_refractive_index = cladding_refractive_index
+
+        self.clear_cache()
+
     def get_input_grid(self, output_grid, wavelength):
         return output_grid
 
@@ -161,10 +189,10 @@ class StepIndexFiber(AgnosticOpticalElement):
         '''
         M = instance_data.fiber_modes.transformation_matrix
         mode_coefficients = np.einsum('...i, ij->...j', wavefront.electric_field * wavefront.grid.weights, M.conj())
-        output_electric_field = np.einsum('...i, ij->...j', mode_coefficients * np.exp(1j * instance_data.beta * self.fiber_length), M.T.conj())
+        output_electric_field = np.einsum('...i, ij->...j', mode_coefficients * np.exp(1j * instance_data.beta * self.fiber_length), M.T)
         output_electric_field = Field(output_electric_field, wavefront.grid)
 
-        return Wavefront(output_electric_field, wavefront.wavelength)
+        return Wavefront(output_electric_field, wavefront.wavelength, wavefront.input_stokes_vector)
 
     @make_agnostic_backward
     def backward(self, instance_data, wavefront):
@@ -182,10 +210,10 @@ class StepIndexFiber(AgnosticOpticalElement):
         '''
         M = instance_data.fiber_modes.transformation_matrix
         mode_coefficients = np.einsum('...i, ij->...j', wavefront.electric_field * wavefront.grid.weights, M.conj())
-        output_electric_field = np.einsum('...i, ij->...j', mode_coefficients * np.exp(-1j * instance_data.beta * self.fiber_length), M.T.conj())
+        output_electric_field = np.einsum('...i, ij->...j', mode_coefficients * np.exp(-1j * instance_data.beta * self.fiber_length), M.T)
         output_electric_field = Field(output_electric_field, wavefront.grid)
 
-        return Wavefront(output_electric_field, wavefront.wavelength)
+        return Wavefront(output_electric_field, wavefront.wavelength, wavefront.input_stokes_vector)
 
 class SingleModeFiberInjection(OpticalElement):
     '''Injection into a single mode fiber.

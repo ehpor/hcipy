@@ -640,6 +640,37 @@ def test_step_index_fiber():
         assert forward_wf.total_power <= img.total_power * (1 + 1e-4)
         assert backward_wf.total_power <= forward_wf.total_power * (1 + 1e-4)
 
+def test_step_index_fiber_mode_propagation():
+    wavelength = 1e-6
+    core_radius = 4e-6
+    NA = 0.13
+    n_cladding = 1.45
+    fiber_length = 1e-3
+    k = 2 * np.pi / wavelength
+
+    grid = make_pupil_grid(64, 6 * core_radius)
+    modes, betas = make_lp_modes(
+        grid, k * core_radius * NA, core_radius,
+        return_betas=True, cladding_wavenumber=k * n_cladding
+    )
+
+    fiber = StepIndexFiber(core_radius, NA, fiber_length, cladding_refractive_index=n_cladding)
+
+    # This fiber only guides the LP01 and LP11 modes, which are orthogonal by symmetry.
+    assert len(modes) == 3
+    electric_field = (modes[0] + modes[1]) / np.sqrt(2)
+    expected = (modes[0] * np.exp(1j * betas[0] * fiber_length) + modes[1] * np.exp(1j * betas[1] * fiber_length)) / np.sqrt(2)
+
+    wf = fiber.forward(Wavefront(electric_field, wavelength))
+    assert np.allclose(wf.electric_field, expected, atol=1e-6 * np.abs(expected).max())
+
+    wf = fiber.backward(wf)
+    assert np.allclose(wf.electric_field, electric_field, atol=1e-6 * np.abs(expected).max())
+
+    # Changing the refractive index should update the propagation constants.
+    fiber.cladding_refractive_index = 1.5
+    assert np.allclose(fiber.beta(grid, grid, wavelength), np.sqrt(betas**2 + k**2 * (1.5**2 - n_cladding**2)))
+
 def test_gaussian_fiber_mode_power():
     for q in [16, 32, 64]:
         for mfd in [0.25, 0.5, 1]:
